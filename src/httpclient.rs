@@ -580,6 +580,12 @@ impl Client {
         Ok(LauncherList(result))
     }
 
+    pub async fn list_project_launchers(&self, project_id: &str) -> Result<LauncherList, Error> {
+        let path = format!("/api/data/projects/{}/session_launchers", project_id);
+        let result = self.json_get::<Vec<SessionLauncher>>(&path).await?;
+        Ok(LauncherList(result))
+    }
+
     pub async fn get_launcher(&self, id: &str) -> Result<Option<SessionLauncher>, Error> {
         let path = format!("/api/data/session_launchers/{}", id);
         self.json_get_option::<SessionLauncher>(&path).await

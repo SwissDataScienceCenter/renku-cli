@@ -1,4 +1,4 @@
-use std::ffi;
+use std::{collections::HashMap, ffi};
 
 use crate::{
     cli::opts::MainOpts,
@@ -66,23 +66,15 @@ fn parse_common_opts() -> Result<CommonOpts, ClapError> {
     MainOpts::try_parse_from(args).map(|e| e.common_opts)
 }
 
-async fn make_launcher_completion_candidate(
-    client: &Client,
+fn make_launcher_completion_candidate(
     launcher: &SessionLauncher,
+    project: &str,
 ) -> CompletionCandidate {
     let mut help = StyledStr::new();
     help.push_str(&launcher.name);
-    let cc = CompletionCandidate::new(launcher.id.clone());
-
-    let Ok(Some(project)) = client.get_project_by_id(&launcher.project_id).await else {
-        eprintln!("Cannot get project details for: {}", launcher.project_id);
-        return cc.help(Some(help));
-    };
-
     help.push_str(" - ");
-    help.push_str(&project.name);
-
-    cc.help(Some(help))
+    help.push_str(project);
+    CompletionCandidate::new(launcher.id.clone()).help(Some(help))
 }
 
 async fn make_job_name_completion_candidate(
@@ -114,9 +106,9 @@ async fn make_job_name_completion_candidate(
     cc.help(Some(help))
 }
 
-async fn resolve_project_id(client: &Client, id: ProjectId) -> Option<String> {
+async fn resolve_project(client: &Client, id: ProjectId) -> Option<ProjectDetails> {
     match client.get_project(&id).await {
-        Ok(Some(p)) => Some(p.id),
+        Ok(Some(p)) => Some(p),
         Ok(None) => {
             eprintln!("Project context not found: {}", id);
             None
@@ -126,6 +118,10 @@ async fn resolve_project_id(client: &Client, id: ProjectId) -> Option<String> {
             None
         }
     }
+}
+
+async fn resolve_project_id(client: &Client, id: ProjectId) -> Option<String> {
+    resolve_project(client, id).await.map(|p| p.id)
 }
 
 /// Complete a job session launcher id
@@ -142,11 +138,55 @@ pub fn complete_session_launcher_id(current: &ffi::OsStr) -> Vec<CompletionCandi
     })
 }
 
+/// Maximum number of the user's projects fetched to label launcher
+/// completions.
+const MAX_COMPLETION_PROJECTS: u16 = 500;
+
 async fn complete_launcher_id(
     client: Client,
     opts: CommonOpts,
     mode: SessionMode,
 ) -> Vec<CompletionCandidate> {
+    let project_ctx = opts.get_project_context().ok().flatten();
+    let result: Vec<CompletionCandidate> = match project_ctx {
+        Some(id) => {
+            let Some(project) = resolve_project(&client, id).await else {
+                return vec![];
+            };
+            let launchers = match client.list_project_launchers(&project.id).await {
+                Err(msg) => {
+                    eprintln!(
+                        "Completions failed: Error getting list of launchers: {}",
+                        msg
+                    );
+                    return vec![];
+                }
+                Ok(res) => res,
+            };
+            launchers
+                .0
+                .iter()
+                .filter(|e| e.launcher_type == mode)
+                .map(|e| make_launcher_completion_candidate(e, &project.name))
+                .collect()
+        }
+        None => complete_all_launchers(&client, mode).await,
+    };
+    if result.is_empty() {
+        eprintln!("No {} launchers found.", mode);
+    }
+    result
+}
+
+/// Completes launchers when no project context is given.
+///
+/// The global launcher list includes launchers of all public
+/// projects, which can be thousands. Fetching project details per
+/// launcher is far too slow for shell completion, so all launchers
+/// are offered. Launchers of projects the user is a direct member of
+/// are labelled with their project name, taken from a single
+/// (paginated) project listing; all others with their project id.
+async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<CompletionCandidate> {
     let launchers = match client.list_launchers().await {
         Err(msg) => {
             eprintln!(
@@ -157,28 +197,27 @@ async fn complete_launcher_id(
         }
         Ok(res) => res,
     };
-    let mut result: Vec<CompletionCandidate> = vec![];
-    let project_ctx = opts.get_project_context().ok().flatten();
-    let project_id = match project_ctx {
-        Some(id) => resolve_project_id(&client, id).await,
-        None => None,
-    };
-    for launcher in launchers
+    let launchers: Vec<&SessionLauncher> = launchers
         .0
         .iter()
         .filter(|e| e.launcher_type == mode)
-        .filter(|e| match &project_id {
-            Some(id) => id == &e.project_id,
-            None => true,
+        .collect();
+
+    let projects: HashMap<String, String> =
+        match client.list_projects(true, MAX_COMPLETION_PROJECTS).await {
+            Ok((list, _)) => list.0.into_iter().map(|p| (p.id, p.name)).collect(),
+            Err(msg) => {
+                eprintln!("Cannot get list of projects: {}", msg);
+                HashMap::new()
+            }
+        };
+    launchers
+        .iter()
+        .map(|e| {
+            let project = projects.get(&e.project_id).unwrap_or(&e.project_id);
+            make_launcher_completion_candidate(e, project)
         })
-    {
-        let cc = make_launcher_completion_candidate(&client, launcher).await;
-        result.push(cc);
-    }
-    if result.is_empty() {
-        eprintln!("No job launchers found.");
-    }
-    result
+        .collect()
 }
 
 /// Complete a job name
