@@ -66,15 +66,32 @@ fn parse_common_opts() -> Result<CommonOpts, ClapError> {
     MainOpts::try_parse_from(args).map(|e| e.common_opts)
 }
 
+/// Makes a launcher completion candidate with the help text
+/// `<launcher name> - <project>`.
+///
+/// The help texts are kept unique by appending a counter to repeated
+/// ones (tracked in `seen`). Zsh groups candidates with identical
+/// descriptions and sorts the whole list to do so, which would
+/// destroy the order of the candidates.
 fn make_launcher_completion_candidate(
     launcher: &SessionLauncher,
     project: &str,
+    seen: &mut HashMap<String, usize>,
 ) -> CompletionCandidate {
-    let mut help = StyledStr::new();
-    help.push_str(&launcher.name);
-    help.push_str(" - ");
-    help.push_str(project);
-    CompletionCandidate::new(launcher.id.clone()).help(Some(help))
+    let help = unique_help(seen, format!("{} - {}", launcher.name, project));
+    CompletionCandidate::new(launcher.id.clone()).help(Some(StyledStr::from(help)))
+}
+
+/// Returns `help` if not seen before, otherwise `help (n)` where `n`
+/// counts its occurrences.
+fn unique_help(seen: &mut HashMap<String, usize>, help: String) -> String {
+    let count = seen.entry(help.clone()).or_insert(0);
+    *count += 1;
+    if *count > 1 {
+        format!("{} ({})", help, count)
+    } else {
+        help
+    }
 }
 
 async fn make_job_name_completion_candidate(
@@ -159,11 +176,12 @@ async fn complete_launcher_id(
                 }
                 Ok(res) => res,
             };
+            let mut seen = HashMap::new();
             launchers
                 .0
                 .iter()
                 .filter(|e| e.launcher_type == mode)
-                .map(|e| make_launcher_completion_candidate(e, &project.name))
+                .map(|e| make_launcher_completion_candidate(e, &project.name, &mut seen))
                 .collect()
         }
         None => complete_all_launchers(&client, mode).await,
@@ -202,12 +220,13 @@ async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<Compl
     });
     // Launchers of the user's own projects come first, the rest after.
     launchers.sort_first(|e| projects.contains_key(&e.project_id));
+    let mut seen = HashMap::new();
     launchers
         .0
         .iter()
         .map(|e| {
             let project = projects.get(&e.project_id).unwrap_or(&e.project_id);
-            make_launcher_completion_candidate(e, project)
+            make_launcher_completion_candidate(e, project, &mut seen)
         })
         .collect()
 }
@@ -337,4 +356,22 @@ fn make_resource_class_completion_candidate(
         help.push_str(" (default)");
     }
     CompletionCandidate::new(rc.id.to_string()).help(Some(help))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unique_help_appends_counter_to_duplicates() {
+        let mut seen = HashMap::new();
+        let helps: Vec<String> = ["a - p", "b - p", "a - p", "a - p", "b - q"]
+            .iter()
+            .map(|h| unique_help(&mut seen, h.to_string()))
+            .collect();
+        assert_eq!(
+            helps,
+            vec!["a - p", "b - p", "a - p (2)", "a - p (3)", "b - q"]
+        );
+    }
 }
