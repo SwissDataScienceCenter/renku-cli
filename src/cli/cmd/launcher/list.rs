@@ -28,13 +28,25 @@ pub enum Error {
 
 impl Input {
     pub async fn exec(&self, ctx: Context) -> Result<(), Error> {
-        let mut result = ctx.client.list_launchers().await.context(HttpClientSnafu)?;
+        let mut result = match ctx.resolve_project_context().await {
+            Ok(Some(project)) => ctx
+                .client
+                .list_project_launchers(&project.id)
+                .await
+                .context(HttpClientSnafu)?,
+            _ => {
+                let mut launchers = ctx.client.list_launchers().await.context(HttpClientSnafu)?;
+                // List launchers of the user's own projects first.
+                match ctx.client.member_project_names().await {
+                    Ok(projects) => launchers.sort_first(|e| projects.contains_key(&e.project_id)),
+                    Err(err) => log::warn!("Cannot get list of projects: {}", err),
+                }
+                launchers
+            }
+        };
 
         if let Some(mode) = self.mode {
             result.retain(|e| e.launcher_type == mode);
-        }
-        if let Ok(Some(project)) = ctx.resolve_project_context().await {
-            result.retain(|v| v.project_id == project.id);
         }
         ctx.write_result(&result).await.context(WriteResultSnafu)
     }

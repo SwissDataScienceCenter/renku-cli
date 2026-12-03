@@ -107,6 +107,15 @@ impl LauncherList {
     {
         self.0.retain(|v| f(v));
     }
+
+    /// Moves launchers matching the predicate to the front, keeping
+    /// the relative order within both groups.
+    pub fn sort_first<F>(&mut self, f: F)
+    where
+        F: Fn(&SessionLauncher) -> bool,
+    {
+        self.0.sort_by_key(|v| !f(v));
+    }
 }
 fn create_launcher_table<'a, I>(data: I) -> Table
 where
@@ -596,5 +605,34 @@ impl fmt::Display for ErrorResponse {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn launcher(id: &str, project_id: &str) -> SessionLauncher {
+        SessionLauncher {
+            id: id.into(),
+            project_id: project_id.into(),
+            name: id.into(),
+            launcher_type: SessionMode::Interactive,
+        }
+    }
+
+    #[test]
+    fn sort_first_moves_matches_to_front_and_keeps_order() {
+        let mut list = LauncherList(vec![
+            launcher("a", "other1"),
+            launcher("b", "own1"),
+            launcher("c", "other2"),
+            launcher("d", "own2"),
+            launcher("e", "own1"),
+        ]);
+        let own = ["own1", "own2"];
+        list.sort_first(|l| own.contains(&l.project_id.as_str()));
+        let ids: Vec<&str> = list.0.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, vec!["b", "d", "e", "a", "c"]);
     }
 }

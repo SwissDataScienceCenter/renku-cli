@@ -40,10 +40,13 @@ use regex::Regex;
 use reqwest::{Certificate, ClientBuilder, IntoUrl, RequestBuilder, Url};
 use serde::{Serialize, de::DeserializeOwned};
 use snafu::{ResultExt, Snafu};
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 const RESULTS_PER_PAGE: u16 = 50;
+
+/// Maximum number of projects fetched by `Client::member_project_names`.
+const MEMBER_PROJECTS_LIMIT: u16 = 500;
 
 fn display_bad_response(em: &Option<ErrorResponse>, body: &String) -> String {
     match em {
@@ -482,6 +485,14 @@ impl Client {
         ))
     }
 
+    /// Returns a map from project id to project name for the projects
+    /// the user is a direct member of, limited to
+    /// `MEMBER_PROJECTS_LIMIT` projects.
+    pub async fn member_project_names(&self) -> Result<HashMap<String, String>, Error> {
+        let (list, _) = self.list_projects(true, MEMBER_PROJECTS_LIMIT).await?;
+        Ok(list.0.into_iter().map(|p| (p.id, p.name)).collect())
+    }
+
     pub async fn get_namespace(
         &self,
         first_slug: &str,
@@ -577,6 +588,12 @@ impl Client {
     pub async fn list_launchers(&self) -> Result<LauncherList, Error> {
         let path = "/api/data/session_launchers";
         let result = self.json_get::<Vec<SessionLauncher>>(path).await?;
+        Ok(LauncherList(result))
+    }
+
+    pub async fn list_project_launchers(&self, project_id: &str) -> Result<LauncherList, Error> {
+        let path = format!("/api/data/projects/{}/session_launchers", project_id);
+        let result = self.json_get::<Vec<SessionLauncher>>(&path).await?;
         Ok(LauncherList(result))
     }
 
