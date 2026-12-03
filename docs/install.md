@@ -162,6 +162,6 @@ instead of the standard bash completion above:
 echo "source <(COMPLETE=bash-desc rnk)" >> ~/.bashrc
 ```
 
-Bash completion plugins that insert the selected entry directly (such
-as fzf based tab completion) only see the values, so use the standard
-bash completion with those.
+This completion also shows the descriptions when using
+[fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion)
+for bash, and lets you search them in fzf.

@@ -31,7 +31,7 @@ Add the following to your shell configuration:
 ```bash
 # Bash
 echo "source <(COMPLETE=bash rnk)" >> ~/.bashrc
-# or, to also see descriptions when bash lists the options (<tab><tab>)
+# or, to also see descriptions on <tab><tab> and in fzf-tab-completion
 echo "source <(COMPLETE=bash-desc rnk)" >> ~/.bashrc
 
 # Fish
