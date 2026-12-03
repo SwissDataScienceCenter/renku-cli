@@ -147,3 +147,11 @@ when you enter bash.
 With this enabled, when you type `rnk <tab>` you will be presented
 with possible options, that are narrowed down the more letters you
 type.
+
+Many completions (e.g. session launcher or resource class ids) come
+with a short description. Zsh and fish show these descriptions next
+to each option. Bash has no native support for descriptions, so they
+are only shown when bash lists the options (e.g. when pressing
+`<tab>` twice); the inserted text is always just the value. Bash
+completion plugins that insert the selected entry directly (such as
+fzf based tab completion) will therefore only show the values.

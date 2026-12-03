@@ -1,3 +1,4 @@
+pub mod bash_complete;
 pub mod cmd;
 pub mod complete;
 pub mod opts;
