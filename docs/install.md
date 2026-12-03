@@ -165,3 +165,15 @@ echo "source <(COMPLETE=bash-desc rnk)" >> ~/.bashrc
 This completion also shows the descriptions when using
 [fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion)
 for bash, and lets you search them in fzf.
+
+### Fuzzy completion with fzf
+
+Picking ids from a long list is much easier with a fuzzy finder.
+If you have [fzf](https://github.com/junegunn/fzf) installed, the
+following plugins replace the default tab completion menu with fzf,
+including the descriptions of each option:
+
+- Zsh: [fzf-tab](https://github.com/Aloxaf/fzf-tab) (recommended,
+  gives the best experience)
+- Bash: [fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion),
+  together with `COMPLETE=bash-desc` as described above
