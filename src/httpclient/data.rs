@@ -123,18 +123,33 @@ impl LauncherList {
     }
 }
 /// The minimum width wrapped columns are shrunk to.
-const MIN_WRAP_WIDTH: usize = 10;
+const MIN_WRAP_WIDTH: usize = 20;
 
 /// Builds the table and, if writing to a terminal, wraps it to fit
-/// the terminal width. Columns whose index is in `no_wrap` are never
+/// the terminal width. Columns whose header is in `no_wrap` are never
 /// wrapped (e.g. ids that need to be copied).
-fn finish_table(builder: Builder, no_wrap: &[usize]) -> Table {
+fn finish_table(builder: Builder, no_wrap: &[&str]) -> Table {
     let mut table = builder.build();
     table.with(Settings::default().with(Style::sharp()));
+    let no_wrap = column_indices(&table, no_wrap);
     if let Some((terminal_size::Width(width), _)) = terminal_size::terminal_size() {
-        fit_table(&mut table, width.into(), no_wrap);
+        fit_table(&mut table, width.into(), &no_wrap);
     }
     table
+}
+
+/// Returns the indices of the columns with the given headers (the
+/// first row of the table).
+fn column_indices(table: &Table, headers: &[&str]) -> Vec<usize> {
+    let header_row = table.get_records().first();
+    headers
+        .iter()
+        .filter_map(|name| {
+            let index = header_row.and_then(|row| row.iter().position(|c| c.text() == *name));
+            debug_assert!(index.is_some(), "unknown table column: {}", name);
+            index
+        })
+        .collect()
 }
 
 /// Wraps the columns not in `no_wrap` so that the table is at most
@@ -185,7 +200,7 @@ where
     }
     builder.insert_record(0, vec!["Launcher", "Id", "Type", "Project", "Project Id"]);
 
-    finish_table(builder, &[1, 2, 3, 4])
+    finish_table(builder, &["Id", "Type", "Project Id"])
 }
 
 impl fmt::Display for LauncherList {
@@ -243,7 +258,17 @@ where
         ],
     );
 
-    finish_table(builder, &[0, 1, 2, 3, 4, 5])
+    finish_table(
+        builder,
+        &[
+            "Job",
+            "Submission Id",
+            "Project Id",
+            "Status",
+            "Started",
+            "Storage",
+        ],
+    )
 }
 
 impl fmt::Display for SessionList {
@@ -275,7 +300,7 @@ where
     }
     builder.insert_record(0, vec!["Name", "Project Id", "Status", "Started", "Url"]);
 
-    finish_table(builder, &[0, 1, 2, 3, 4])
+    finish_table(builder, &["Name", "Project Id", "Status", "Started", "Url"])
 }
 
 impl fmt::Display for InteractiveSessionList {
@@ -504,7 +529,7 @@ where
         ],
     );
 
-    finish_table(builder, &[1, 2, 3, 4, 5])
+    finish_table(builder, &["Id", "CPU", "Memory (GB)", "GPU", "Default"])
 }
 
 impl fmt::Display for ResourceClassList {
@@ -595,7 +620,7 @@ where
     }
     builder.insert_record(0, vec!["Project", "Identifier", "Id"]);
 
-    finish_table(builder, &[1, 2])
+    finish_table(builder, &["Identifier", "Id"])
 }
 
 impl fmt::Display for ProjectList {
@@ -728,5 +753,29 @@ mod tests {
         let out = table.to_string();
         assert!(out.contains("01JAZ2BJQRXR605AH7ZPMTN8KJ"), "{}", out);
         assert!(out.lines().all(|l| l.chars().count() >= MIN_WRAP_WIDTH));
+    }
+
+    #[test]
+    fn column_indices_finds_headers() {
+        let table = sample_table();
+        assert_eq!(column_indices(&table, &["Id"]), vec![1]);
+        assert_eq!(column_indices(&table, &["Id", "Name"]), vec![1, 0]);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "unknown table column: Nope")]
+    fn column_indices_panics_on_unknown_header_in_debug() {
+        column_indices(&sample_table(), &["Nope"]);
+    }
+
+    #[test]
+    fn tables_only_use_existing_no_wrap_columns() {
+        // column_indices panics on unknown headers in debug builds
+        create_launcher_table(&[]);
+        create_session_table(&[]);
+        create_interactive_session_table(&[]);
+        create_resource_class_table(&[]);
+        create_project_table(&[]);
     }
 }
