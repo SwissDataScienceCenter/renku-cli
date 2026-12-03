@@ -150,8 +150,18 @@ type.
 
 Many completions (e.g. session launcher or resource class ids) come
 with a short description. Zsh and fish show these descriptions next
-to each option. Bash has no native support for descriptions, so they
-are only shown when bash lists the options (e.g. when pressing
-`<tab>` twice); the inserted text is always just the value. Bash
-completion plugins that insert the selected entry directly (such as
-fzf based tab completion) will therefore only show the values.
+to each option. Bash has no native support for descriptions, so the
+standard bash completion only shows the values.
+
+As an alternative, there is a bash completion that shows the
+descriptions whenever bash lists the options (e.g. when pressing
+`<tab>` twice). The inserted text is always just the value. Use it
+instead of the standard bash completion above:
+
+```bash
+echo "source <(COMPLETE=bash-desc rnk)" >> ~/.bashrc
+```
+
+Bash completion plugins that insert the selected entry directly (such
+as fzf based tab completion) only see the values, so use the standard
+bash completion with those.

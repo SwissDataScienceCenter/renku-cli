@@ -31,6 +31,8 @@ Add the following to your shell configuration:
 ```bash
 # Bash
 echo "source <(COMPLETE=bash rnk)" >> ~/.bashrc
+# or, to also see descriptions when bash lists the options (<tab><tab>)
+echo "source <(COMPLETE=bash-desc rnk)" >> ~/.bashrc
 
 # Fish
 echo "COMPLETE=fish rnk | source" >> ~/.config/fish/config.fish

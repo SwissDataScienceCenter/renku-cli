@@ -8,8 +8,11 @@
 //! description is appended to each entry. In all cases where bash
 //! inserts text into the command line (a single match, normal TAB,
 //! menu completion) only the bare value is returned.
+//!
+//! It is registered as an alternative to the stock bash adapter and
+//! can be enabled with `source <(COMPLETE=bash-desc rnk)`.
 
-use clap_complete::env::{Bash as ClapBash, EnvCompleter};
+use clap_complete::env::EnvCompleter;
 use std::ffi::OsString;
 use std::io::Write;
 
@@ -132,15 +135,20 @@ fn truncate_help<'a>(
 /// Bash completion adapter that shows descriptions of candidates when
 /// bash lists them.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub struct Bash;
+pub struct BashWithDescriptions;
 
-impl EnvCompleter for Bash {
+impl BashWithDescriptions {
+    /// The value of the `COMPLETE` env variable selecting this adapter.
+    pub const NAME: &'static str = "bash-desc";
+}
+
+impl EnvCompleter for BashWithDescriptions {
     fn name(&self) -> &'static str {
-        ClapBash.name()
+        Self::NAME
     }
 
     fn is(&self, name: &str) -> bool {
-        ClapBash.is(name)
+        name == Self::NAME
     }
 
     fn write_registration(
@@ -178,7 +186,7 @@ _clap_complete_NAME() {
         _CLAP_COMPLETE_COMP_TYPE="$_CLAP_COMPLETE_COMP_TYPE" \
         _CLAP_COMPLETE_SPACE="$_CLAP_COMPLETE_SPACE" \
         _CLAP_COMPLETE_COLUMNS="${COLUMNS-}" \
-        VAR="bash" \
+        VAR="ADAPTER" \
         "COMPLETER" -- "${words[@]}" \
     ) )
     if [[ $? != 0 ]]; then
@@ -196,7 +204,8 @@ fi
         .replace("NAME", &escaped_name)
         .replace("BIN", bin)
         .replace("COMPLETER", &completer)
-        .replace("VAR", var);
+        .replace("VAR", var)
+        .replace("ADAPTER", Self::NAME);
 
         writeln!(buf, "{script}")
     }
