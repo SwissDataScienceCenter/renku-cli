@@ -5228,6 +5228,7 @@ dependencies = [
  "serial_test",
  "snafu",
  "tabled",
+ "terminal_size",
  "tokio",
  "tokio-util",
  "toml",
