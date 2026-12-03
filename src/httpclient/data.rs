@@ -18,6 +18,10 @@ pub struct SessionLauncher {
     pub project_id: String,
     pub name: String,
     pub launcher_type: SessionMode,
+    /// The `namespace/slug` of the launcher's project. Not part of
+    /// the api response, it is filled in by the cli where known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_slug: Option<String>,
 }
 impl fmt::Display for SessionLauncher {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -124,10 +128,16 @@ where
     let mut builder = Builder::default();
     for r in data {
         let launcher_type = r.launcher_type.to_string();
-        let data = vec![&r.name, r.id.as_str(), &launcher_type, &r.project_id];
+        let data = vec![
+            r.name.as_str(),
+            r.id.as_str(),
+            &launcher_type,
+            r.project_slug.as_deref().unwrap_or_default(),
+            r.project_id.as_str(),
+        ];
         builder.push_record(data);
     }
-    builder.insert_record(0, vec!["Launcher", "Id", "Type", "Project Id"]);
+    builder.insert_record(0, vec!["Launcher", "Id", "Type", "Project", "Project Id"]);
 
     let mut table = builder.build();
     let settings = Settings::default().with(Style::sharp());
@@ -504,6 +514,12 @@ pub struct ProjectDetails {
     pub keywords: Vec<String>,
     pub creation_date: Timestamp,
 }
+impl ProjectDetails {
+    /// The project's `namespace/slug`.
+    pub fn full_slug(&self) -> String {
+        format!("{}/{}", self.namespace, self.slug)
+    }
+}
 impl fmt::Display for ProjectDetails {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let lines = self
@@ -543,7 +559,7 @@ where
 {
     let mut builder = Builder::default();
     for r in data {
-        let identifier = format!("{}/{}", r.namespace, r.slug);
+        let identifier = r.full_slug();
         let data = vec![&r.name, &identifier, r.id.as_str()];
         builder.push_record(data);
     }
@@ -618,6 +634,7 @@ mod tests {
             project_id: project_id.into(),
             name: id.into(),
             launcher_type: SessionMode::Interactive,
+            project_slug: None,
         }
     }
 
@@ -634,5 +651,14 @@ mod tests {
         list.sort_first(|l| own.contains(&l.project_id.as_str()));
         let ids: Vec<&str> = list.0.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, vec!["b", "d", "e", "a", "c"]);
+    }
+
+    #[test]
+    fn launcher_without_project_slug_deserializes() {
+        let json = r#"{"id": "01J0", "project_id": "01P0", "name": "Jupyter",
+            "launcher_type": "interactive", "resource_class_id": 1}"#;
+        let l: SessionLauncher = serde_json::from_str(json).unwrap();
+        assert_eq!(l.project_slug, None);
+        assert!(!serde_json::to_string(&l).unwrap().contains("project_slug"));
     }
 }

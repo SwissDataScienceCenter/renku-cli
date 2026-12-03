@@ -45,7 +45,7 @@ use std::{collections::HashMap, path::PathBuf};
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 const RESULTS_PER_PAGE: u16 = 50;
 
-/// Maximum number of projects fetched by `Client::member_project_names`.
+/// Maximum number of projects fetched by `Client::member_projects`.
 const MEMBER_PROJECTS_LIMIT: u16 = 500;
 
 fn display_bad_response(em: &Option<ErrorResponse>, body: &String) -> String {
@@ -485,12 +485,12 @@ impl Client {
         ))
     }
 
-    /// Returns a map from project id to project name for the projects
-    /// the user is a direct member of, limited to
+    /// Returns a map from project id to project details for the
+    /// projects the user is a direct member of, limited to
     /// `MEMBER_PROJECTS_LIMIT` projects.
-    pub async fn member_project_names(&self) -> Result<HashMap<String, String>, Error> {
+    pub async fn member_projects(&self) -> Result<HashMap<String, ProjectDetails>, Error> {
         let (list, _) = self.list_projects(true, MEMBER_PROJECTS_LIMIT).await?;
-        Ok(list.0.into_iter().map(|p| (p.id, p.name)).collect())
+        Ok(list.0.into_iter().map(|p| (p.id.clone(), p)).collect())
     }
 
     pub async fn get_namespace(
