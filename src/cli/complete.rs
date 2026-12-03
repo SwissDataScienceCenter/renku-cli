@@ -181,8 +181,7 @@ async fn complete_launcher_id(
 /// launcher is far too slow for shell completion, so all launchers
 /// are offered. Launchers of projects the user is a direct member of
 /// are labelled with their project name, taken from a single
-/// (paginated) project listing, and listed first; all others follow,
-/// labelled with their project id.
+/// (paginated) project listing; all others with their project id.
 async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<CompletionCandidate> {
     let mut launchers = match client.list_launchers().await {
         Err(msg) => {
@@ -200,8 +199,6 @@ async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<Compl
         eprintln!("Cannot get list of projects: {}", msg);
         HashMap::new()
     });
-    // Launchers of the user's own projects come first, the rest after.
-    launchers.sort_first(|e| projects.contains_key(&e.project_id));
     launchers
         .0
         .iter()
