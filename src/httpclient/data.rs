@@ -107,6 +107,15 @@ impl LauncherList {
     {
         self.0.retain(|v| f(v));
     }
+
+    /// Moves launchers matching the predicate to the front, keeping
+    /// the relative order within both groups.
+    pub fn sort_first<F>(&mut self, f: F)
+    where
+        F: Fn(&SessionLauncher) -> bool,
+    {
+        self.0.sort_by_key(|v| !f(v));
+    }
 }
 fn create_launcher_table<'a, I>(data: I) -> Table
 where

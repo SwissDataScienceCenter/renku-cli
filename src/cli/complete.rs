@@ -138,10 +138,6 @@ pub fn complete_session_launcher_id(current: &ffi::OsStr) -> Vec<CompletionCandi
     })
 }
 
-/// Maximum number of the user's projects fetched to label launcher
-/// completions.
-const MAX_COMPLETION_PROJECTS: u16 = 500;
-
 async fn complete_launcher_id(
     client: Client,
     opts: CommonOpts,
@@ -185,9 +181,10 @@ async fn complete_launcher_id(
 /// launcher is far too slow for shell completion, so all launchers
 /// are offered. Launchers of projects the user is a direct member of
 /// are labelled with their project name, taken from a single
-/// (paginated) project listing; all others with their project id.
+/// (paginated) project listing, and listed first; all others follow,
+/// labelled with their project id.
 async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<CompletionCandidate> {
-    let launchers = match client.list_launchers().await {
+    let mut launchers = match client.list_launchers().await {
         Err(msg) => {
             eprintln!(
                 "Completions failed: Error getting list of launchers: {}",
@@ -197,21 +194,16 @@ async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<Compl
         }
         Ok(res) => res,
     };
-    let launchers: Vec<&SessionLauncher> = launchers
-        .0
-        .iter()
-        .filter(|e| e.launcher_type == mode)
-        .collect();
+    launchers.retain(|e| e.launcher_type == mode);
 
-    let projects: HashMap<String, String> =
-        match client.list_projects(true, MAX_COMPLETION_PROJECTS).await {
-            Ok((list, _)) => list.0.into_iter().map(|p| (p.id, p.name)).collect(),
-            Err(msg) => {
-                eprintln!("Cannot get list of projects: {}", msg);
-                HashMap::new()
-            }
-        };
+    let projects = client.member_project_names().await.unwrap_or_else(|msg| {
+        eprintln!("Cannot get list of projects: {}", msg);
+        HashMap::new()
+    });
+    // Launchers of the user's own projects come first, the rest after.
+    launchers.sort_first(|e| projects.contains_key(&e.project_id));
     launchers
+        .0
         .iter()
         .map(|e| {
             let project = projects.get(&e.project_id).unwrap_or(&e.project_id);

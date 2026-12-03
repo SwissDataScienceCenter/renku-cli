@@ -34,7 +34,15 @@ impl Input {
                 .list_project_launchers(&project.id)
                 .await
                 .context(HttpClientSnafu)?,
-            _ => ctx.client.list_launchers().await.context(HttpClientSnafu)?,
+            _ => {
+                let mut launchers = ctx.client.list_launchers().await.context(HttpClientSnafu)?;
+                // List launchers of the user's own projects first.
+                match ctx.client.member_project_names().await {
+                    Ok(projects) => launchers.sort_first(|e| projects.contains_key(&e.project_id)),
+                    Err(err) => log::warn!("Cannot get list of projects: {}", err),
+                }
+                launchers
+            }
         };
 
         if let Some(mode) = self.mode {
