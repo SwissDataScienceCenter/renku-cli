@@ -159,11 +159,12 @@ async fn complete_launcher_id(
                 }
                 Ok(res) => res,
             };
+            let slug = project.full_slug();
             launchers
                 .0
                 .iter()
                 .filter(|e| e.launcher_type == mode)
-                .map(|e| make_launcher_completion_candidate(e, &project.name))
+                .map(|e| make_launcher_completion_candidate(e, &slug))
                 .collect()
         }
         None => complete_all_launchers(&client, mode).await,
@@ -180,7 +181,7 @@ async fn complete_launcher_id(
 /// projects, which can be thousands. Fetching project details per
 /// launcher is far too slow for shell completion, so all launchers
 /// are offered. Launchers of projects the user is a direct member of
-/// are labelled with their project name, taken from a single
+/// are labelled with their project's `namespace/slug`, taken from a single
 /// (paginated) project listing; all others with their project id.
 async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<CompletionCandidate> {
     let mut launchers = match client.list_launchers().await {
@@ -195,7 +196,7 @@ async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<Compl
     };
     launchers.retain(|e| e.launcher_type == mode);
 
-    let projects = client.member_project_names().await.unwrap_or_else(|msg| {
+    let projects = client.member_projects().await.unwrap_or_else(|msg| {
         eprintln!("Cannot get list of projects: {}", msg);
         HashMap::new()
     });
@@ -203,8 +204,11 @@ async fn complete_all_launchers(client: &Client, mode: SessionMode) -> Vec<Compl
         .0
         .iter()
         .map(|e| {
-            let project = projects.get(&e.project_id).unwrap_or(&e.project_id);
-            make_launcher_completion_candidate(e, project)
+            let project = projects
+                .get(&e.project_id)
+                .map(ProjectDetails::full_slug)
+                .unwrap_or_else(|| e.project_id.clone());
+            make_launcher_completion_candidate(e, &project)
         })
         .collect()
 }
@@ -284,7 +288,7 @@ async fn make_project_completion_candidate(project: &ProjectDetails) -> Completi
         help.push_str(" - ");
         help.push_str(desc);
     }
-    let cc = CompletionCandidate::new(format!("{}/{}", project.namespace, project.slug));
+    let cc = CompletionCandidate::new(project.full_slug());
 
     cc.help(Some(help))
 }

@@ -32,6 +32,7 @@ tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 walkdir = "2"
 tabled = "0.21.0"
+terminal_size = "0.4.4"
 chrono = "0.4.45"
 futures = { version = "0.3" }
 regex = { version = "1.13.1" }

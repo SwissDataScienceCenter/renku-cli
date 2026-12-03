@@ -9,7 +9,8 @@ use std::{collections::HashMap, fmt};
 use tabled::{
     Table,
     builder::Builder,
-    settings::{Settings, Style},
+    grid::records::vec_records::Cell,
+    settings::{Settings, Style, Width, object::Columns},
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -18,6 +19,10 @@ pub struct SessionLauncher {
     pub project_id: String,
     pub name: String,
     pub launcher_type: SessionMode,
+    /// The `namespace/slug` of the launcher's project. Not part of
+    /// the api response, it is filled in by the cli where known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_slug: Option<String>,
 }
 impl fmt::Display for SessionLauncher {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -117,6 +122,66 @@ impl LauncherList {
         self.0.sort_by_key(|v| !f(v));
     }
 }
+/// The minimum width wrapped columns are shrunk to.
+const MIN_WRAP_WIDTH: usize = 20;
+
+/// Builds the table and, if writing to a terminal, wraps it to fit
+/// the terminal width. Columns whose header is in `no_wrap` are never
+/// wrapped (e.g. ids that need to be copied).
+fn finish_table(builder: Builder, no_wrap: &[&str]) -> Table {
+    let mut table = builder.build();
+    table.with(Settings::default().with(Style::sharp()));
+    let no_wrap = column_indices(&table, no_wrap);
+    if let Some((terminal_size::Width(width), _)) = terminal_size::terminal_size() {
+        fit_table(&mut table, width.into(), &no_wrap);
+    }
+    table
+}
+
+/// Returns the indices of the columns with the given headers (the
+/// first row of the table).
+fn column_indices(table: &Table, headers: &[&str]) -> Vec<usize> {
+    let header_row = table.get_records().first();
+    headers
+        .iter()
+        .filter_map(|name| {
+            let index = header_row.and_then(|row| row.iter().position(|c| c.text() == *name));
+            debug_assert!(index.is_some(), "unknown table column: {}", name);
+            index
+        })
+        .collect()
+}
+
+/// Wraps the columns not in `no_wrap` so that the table is at most
+/// `max_width` wide. The widest columns are shrunk first, but not
+/// below `MIN_WRAP_WIDTH`, so the table may still exceed `max_width`.
+fn fit_table(table: &mut Table, max_width: usize, no_wrap: &[usize]) {
+    let total = table.total_width();
+    if total <= max_width {
+        return;
+    }
+    let mut widths = vec![0; table.count_columns()];
+    for row in table.get_records().iter() {
+        for (i, cell) in row.iter().enumerate() {
+            widths[i] = widths[i].max(cell.width());
+        }
+    }
+    let wrappable: Vec<usize> = (0..widths.len()).filter(|i| !no_wrap.contains(i)).collect();
+    let wrapped_width =
+        |cap: usize| -> usize { wrappable.iter().map(|&i| widths[i].min(cap)).sum() };
+
+    // The content of the wrappable columns must shrink by the excess
+    // width; find the largest column width that achieves this.
+    let budget = wrapped_width(usize::MAX).saturating_sub(total - max_width);
+    let mut cap = wrappable.iter().map(|&i| widths[i]).max().unwrap_or(0);
+    while cap > MIN_WRAP_WIDTH && wrapped_width(cap) > budget {
+        cap -= 1;
+    }
+    for &i in wrappable.iter().filter(|&&i| widths[i] > cap) {
+        table.modify(Columns::one(i), Width::wrap(cap).keep_words(true));
+    }
+}
+
 fn create_launcher_table<'a, I>(data: I) -> Table
 where
     I: IntoIterator<Item = &'a SessionLauncher>,
@@ -124,16 +189,18 @@ where
     let mut builder = Builder::default();
     for r in data {
         let launcher_type = r.launcher_type.to_string();
-        let data = vec![&r.name, r.id.as_str(), &launcher_type, &r.project_id];
+        let data = vec![
+            r.name.as_str(),
+            r.id.as_str(),
+            &launcher_type,
+            r.project_slug.as_deref().unwrap_or_default(),
+            r.project_id.as_str(),
+        ];
         builder.push_record(data);
     }
-    builder.insert_record(0, vec!["Launcher", "Id", "Type", "Project Id"]);
+    builder.insert_record(0, vec!["Launcher", "Id", "Type", "Project", "Project Id"]);
 
-    let mut table = builder.build();
-    let settings = Settings::default().with(Style::sharp());
-
-    table.with(settings);
-    table
+    finish_table(builder, &["Id", "Type", "Project Id"])
 }
 
 impl fmt::Display for LauncherList {
@@ -191,11 +258,17 @@ where
         ],
     );
 
-    let mut table = builder.build();
-    let settings = Settings::default().with(Style::sharp());
-
-    table.with(settings);
-    table
+    finish_table(
+        builder,
+        &[
+            "Job",
+            "Submission Id",
+            "Project Id",
+            "Status",
+            "Started",
+            "Storage",
+        ],
+    )
 }
 
 impl fmt::Display for SessionList {
@@ -227,11 +300,7 @@ where
     }
     builder.insert_record(0, vec!["Name", "Project Id", "Status", "Started", "Url"]);
 
-    let mut table = builder.build();
-    let settings = Settings::default().with(Style::sharp());
-
-    table.with(settings);
-    table
+    finish_table(builder, &["Name", "Project Id", "Status", "Started", "Url"])
 }
 
 impl fmt::Display for InteractiveSessionList {
@@ -460,11 +529,7 @@ where
         ],
     );
 
-    let mut table = builder.build();
-    let settings = Settings::default().with(Style::sharp());
-
-    table.with(settings);
-    table
+    finish_table(builder, &["Id", "CPU", "Memory (GB)", "GPU", "Default"])
 }
 
 impl fmt::Display for ResourceClassList {
@@ -503,6 +568,12 @@ pub struct ProjectDetails {
     pub description: Option<String>,
     pub keywords: Vec<String>,
     pub creation_date: Timestamp,
+}
+impl ProjectDetails {
+    /// The project's `namespace/slug`.
+    pub fn full_slug(&self) -> String {
+        format!("{}/{}", self.namespace, self.slug)
+    }
 }
 impl fmt::Display for ProjectDetails {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -543,17 +614,13 @@ where
 {
     let mut builder = Builder::default();
     for r in data {
-        let identifier = format!("{}/{}", r.namespace, r.slug);
+        let identifier = r.full_slug();
         let data = vec![&r.name, &identifier, r.id.as_str()];
         builder.push_record(data);
     }
     builder.insert_record(0, vec!["Project", "Identifier", "Id"]);
 
-    let mut table = builder.build();
-    let settings = Settings::default().with(Style::sharp());
-
-    table.with(settings);
-    table
+    finish_table(builder, &["Identifier", "Id"])
 }
 
 impl fmt::Display for ProjectList {
@@ -618,6 +685,7 @@ mod tests {
             project_id: project_id.into(),
             name: id.into(),
             launcher_type: SessionMode::Interactive,
+            project_slug: None,
         }
     }
 
@@ -634,5 +702,80 @@ mod tests {
         list.sort_first(|l| own.contains(&l.project_id.as_str()));
         let ids: Vec<&str> = list.0.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, vec!["b", "d", "e", "a", "c"]);
+    }
+
+    #[test]
+    fn launcher_without_project_slug_deserializes() {
+        let json = r#"{"id": "01J0", "project_id": "01P0", "name": "Jupyter",
+            "launcher_type": "interactive", "resource_class_id": 1}"#;
+        let l: SessionLauncher = serde_json::from_str(json).unwrap();
+        assert_eq!(l.project_slug, None);
+        assert!(!serde_json::to_string(&l).unwrap().contains("project_slug"));
+    }
+
+    fn sample_table() -> Table {
+        let mut builder = Builder::default();
+        builder.push_record(["Name", "Id"]);
+        builder.push_record([
+            "A rather long launcher name that needs wrapping",
+            "01JAZ2BJQRXR605AH7ZPMTN8KJ",
+        ]);
+        builder.push_record(["Short", "01JB1E63JAF98CHQ568YYMHHA0"]);
+        let mut table = builder.build();
+        table.with(Style::sharp());
+        table
+    }
+
+    #[test]
+    fn fit_table_wraps_to_width_and_keeps_no_wrap_columns() {
+        let mut table = sample_table();
+        assert!(table.total_width() > 60);
+        fit_table(&mut table, 60, &[1]);
+        assert!(table.total_width() <= 60, "{}", table);
+        let out = table.to_string();
+        assert!(out.contains("01JAZ2BJQRXR605AH7ZPMTN8KJ"), "{}", out);
+        assert!(out.contains("01JB1E63JAF98CHQ568YYMHHA0"), "{}", out);
+        assert!(!out.contains("A rather long launcher name that needs wrapping"));
+    }
+
+    #[test]
+    fn fit_table_leaves_narrow_tables_alone() {
+        let mut table = sample_table();
+        let before = table.to_string();
+        fit_table(&mut table, 200, &[1]);
+        assert_eq!(table.to_string(), before);
+    }
+
+    #[test]
+    fn fit_table_does_not_shrink_below_minimum() {
+        let mut table = sample_table();
+        fit_table(&mut table, 20, &[1]);
+        let out = table.to_string();
+        assert!(out.contains("01JAZ2BJQRXR605AH7ZPMTN8KJ"), "{}", out);
+        assert!(out.lines().all(|l| l.chars().count() >= MIN_WRAP_WIDTH));
+    }
+
+    #[test]
+    fn column_indices_finds_headers() {
+        let table = sample_table();
+        assert_eq!(column_indices(&table, &["Id"]), vec![1]);
+        assert_eq!(column_indices(&table, &["Id", "Name"]), vec![1, 0]);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "unknown table column: Nope")]
+    fn column_indices_panics_on_unknown_header_in_debug() {
+        column_indices(&sample_table(), &["Nope"]);
+    }
+
+    #[test]
+    fn tables_only_use_existing_no_wrap_columns() {
+        // column_indices panics on unknown headers in debug builds
+        create_launcher_table(&[]);
+        create_session_table(&[]);
+        create_interactive_session_table(&[]);
+        create_resource_class_table(&[]);
+        create_project_table(&[]);
     }
 }
