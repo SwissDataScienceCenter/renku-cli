@@ -147,3 +147,37 @@ when you enter bash.
 With this enabled, when you type `rnk <tab>` you will be presented
 with possible options, that are narrowed down the more letters you
 type.
+
+Many completions (e.g. session launcher or resource class ids) come
+with a short description. Zsh and fish show these descriptions next
+to each option. Bash has no native support for descriptions, so the
+standard bash completion only shows the values.
+
+As an alternative, there is a bash completion that shows the
+descriptions whenever bash lists the options (e.g. when pressing
+`<tab>` twice). The inserted text is always just the value. Use it
+instead of the standard bash completion above:
+
+```bash
+echo "source <(COMPLETE=bash-desc rnk)" >> ~/.bashrc
+```
+
+> **Note:** the `bash-desc` completion is experimental and may be
+> removed in the future.
+
+This completion also shows the descriptions when using
+[fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion)
+for bash, and lets you search them in fzf.
+
+### Fuzzy completion with fzf
+
+Picking ids from a long list is much easier with a fuzzy finder.
+If you have [fzf](https://github.com/junegunn/fzf) installed, the
+following plugins replace the default tab completion menu with fzf,
+including the descriptions of each option:
+
+- Zsh: [fzf-tab](https://github.com/Aloxaf/fzf-tab) (recommended,
+  gives the best experience)
+- Bash: [fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion),
+  together with `COMPLETE=bash-desc` as described above
+  (experimental, may be removed in the future)
