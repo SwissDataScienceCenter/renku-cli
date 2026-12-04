@@ -162,6 +162,9 @@ instead of the standard bash completion above:
 echo "source <(COMPLETE=bash-desc rnk)" >> ~/.bashrc
 ```
 
+> **Note:** the `bash-desc` completion is experimental and may be
+> removed in the future.
+
 This completion also shows the descriptions when using
 [fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion)
 for bash, and lets you search them in fzf.
@@ -177,3 +180,4 @@ including the descriptions of each option:
   gives the best experience)
 - Bash: [fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion),
   together with `COMPLETE=bash-desc` as described above
+  (experimental, may be removed in the future)

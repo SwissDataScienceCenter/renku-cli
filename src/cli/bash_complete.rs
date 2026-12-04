@@ -22,6 +22,9 @@
 //! the inserted field while the description is shown and searchable.
 //! This relies on the internals of that plugin, so it is only used when
 //! the completion function is called by it.
+//!
+//! Experimental: We can remove this if maintaining it is cumbersome,
+//! or if it makes upgrading clap or related crates difficult.
 
 use clap_complete::env::EnvCompleter;
 use std::ffi::OsString;

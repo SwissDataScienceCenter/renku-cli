@@ -44,6 +44,8 @@ echo "source <(COMPLETE=zsh rnk)" >> ~/.zshrc
 echo '$env:COMPLETE = "powershell"; rnk | Out-String | Invoke-Expression; Remove-Item Env:\COMPLETE' >> $PROFILE
 ```
 
+Note: `COMPLETE=bash-desc` is experimental and may be removed in the future.
+
 Tip: with [fzf](https://github.com/junegunn/fzf) you can fuzzy search the completions together with
 their descriptions, using [fzf-tab](https://github.com/Aloxaf/fzf-tab) on zsh or
 [fzf-tab-completion](https://github.com/lincheney/fzf-tab-completion) (with `COMPLETE=bash-desc`) on bash.
