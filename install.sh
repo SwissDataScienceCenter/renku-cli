@@ -17,8 +17,17 @@ if type -P mktemp > /dev/null; then
     tdir=$(mktemp -d -t renku-cli-install.XXXXXXX)
 fi
 
-trap cleanup 1 2 3 6 ERR
+# Always clean up on exit, preserving the exit status. Signals exit
+# non-zero so that the EXIT trap runs.
+trap cleanup EXIT
+trap 'exit 1' HUP INT QUIT ABRT TERM
 
+# Authenticate against the GitHub API if a token is available (e.g. in
+# CI), to avoid hitting the rate limit for unauthenticated requests.
+curl_auth=()
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+    curl_auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+fi
 
 debug() {
     printf "%s\n" "$*" >&2
@@ -33,7 +42,6 @@ cleanup() {
         debug_v "Cleanup temporary files: $tdir"
         rm -rf "$tdir"
     fi
-    exit
 }
 
 assert_exec() {
@@ -58,9 +66,20 @@ print_help() {
 
 find_latest_release() {
     # get latest release
-    local latest_response=$(curl -sSL "$api_url_prefix/latest")
-    local version=$(echo $latest_response | jq -r '.tag_name')
-    local version_num="${version:1}"
+    local latest_response version version_num
+    # ${arr[@]+...} avoids an "unbound variable" error for an empty
+    # array with `set -u` on bash < 4.4 (e.g. the macOS system bash)
+    if ! latest_response=$(curl -sSL --fail ${curl_auth[@]+"${curl_auth[@]}"} "$api_url_prefix/latest"); then
+        debug "Failed to query the latest release from $api_url_prefix/latest"
+        exit 1
+    fi
+    version=$(echo "$latest_response" | jq -r '.tag_name // empty')
+    if [ -z "$version" ]; then
+        debug "Could not determine the latest release version. Response was:"
+        debug "$latest_response"
+        exit 1
+    fi
+    version_num="${version:1}"
 
     local suffix=""
     case "$os" in
@@ -92,9 +111,10 @@ find_latest_release() {
 
 
     local name_prefix="rnk-${suffix}-v${version_num}"
-    local url=$(echo $latest_response | jq -r ".assets[]|select(.name | startswith(\"$name_prefix\"))|.browser_download_url")
+    local url
+    url=$(echo "$latest_response" | jq -r ".assets // [] | .[] | select(.name | startswith(\"$name_prefix\")) | .browser_download_url")
     if [ -z "$url" ]; then
-        echo "No download url could be found for $name_prefix."
+        debug "No download url could be found for $name_prefix."
         exit 1
     fi
     echo $version_num $url
@@ -152,7 +172,10 @@ else
         ## check for sudo first
         assert_exec "sudo"
 
-        read version url < <(find_latest_release)
+        # Not using process substitution here, as failures inside it
+        # would be silently ignored.
+        release=$(find_latest_release)
+        read -r version url <<< "$release"
         debug "Getting renku-cli $version ..."
         debug_v "from: $url"
         curl -# -sSL --fail -o "$tdir/rnk.tar.gz" "$url"
@@ -166,5 +189,3 @@ else
         debug "Done."
     fi
 fi
-
-cleanup
