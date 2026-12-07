@@ -105,17 +105,29 @@ existing tag.
 
 ## Linux and Mac User
 
-The convenient way is to use the `installer.sh` script that is
+The convenient way is to use the `install.sh` script that is
 provided from this repository. It will download the correct binary
-from the release page and put it in `/usr/local/bin` on your system.
-It requires `curl`, `jq` and finally `sudo` to copy the binary to
-`/usr/local/bin`.
+from the release page and put it in `/usr/local/bin` on your system,
+using `sudo` if that directory is not writable. If `sudo` is not
+available, it installs into `~/.local/bin` instead. It only requires
+`curl` and `tar`.
 
 ```
 curl -sfSL https://raw.githubusercontent.com/SwissDataScienceCenter/renku-cli/main/install.sh | bash
 ```
 
-If you want to uninstall, simply remove the `/usr/local/bin/rnk` file.
+Options can be passed through bash with `-s --`, for example to
+install a specific version into a custom directory:
+
+```
+curl -sfSL https://raw.githubusercontent.com/SwissDataScienceCenter/renku-cli/main/install.sh | bash -s -- -t v0.8.0 -d ~/bin
+```
+
+The install directory can also be set with the `RNK_INSTALL_DIR`
+environment variable. Run the script with `-h` to see all options.
+
+If you want to uninstall, simply remove the `rnk` file from the
+directory it was installed into.
 
 
 ## Shell Completion
